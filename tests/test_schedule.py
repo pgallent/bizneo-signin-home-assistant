@@ -174,6 +174,9 @@ class ScheduleTests(unittest.TestCase):
         self.options["community"] = "CT"
         self.assertFalse(is_working_day(new_year, self.options))
         self.assertFalse(is_working_day(diada, self.options))
+        # The options form stores lowercase codes; older entries stored uppercase.
+        self.options["community"] = "ct"
+        self.assertFalse(is_working_day(diada, self.options))
 
     def test_unknown_community_is_rejected(self):
         self.options["community"] = "XX"

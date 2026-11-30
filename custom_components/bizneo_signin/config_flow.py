@@ -165,12 +165,14 @@ def _options_schema(defaults: dict[str, Any]) -> vol.Schema:
             vol.Required(
                 CONF_RANDOM_STEP_MINUTES, default=values[CONF_RANDOM_STEP_MINUTES]
             ): vol.All(vol.Coerce(int), vol.Range(min=1, max=60)),
-            # Entries created before COMMUNITY_NONE existed store "" for "no community".
+            # Translation keys must be lowercase, so the selector offers lowercase codes;
+            # is_working_day upper-cases them again. Entries created before COMMUNITY_NONE
+            # existed store "" for "no community", and older ones uppercase codes.
             vol.Required(
-                CONF_COMMUNITY, default=values[CONF_COMMUNITY] or COMMUNITY_NONE
+                CONF_COMMUNITY, default=str(values[CONF_COMMUNITY] or COMMUNITY_NONE).lower()
             ): selector.SelectSelector(
                 selector.SelectSelectorConfig(
-                    options=[COMMUNITY_NONE, *COMMUNITY_CODES],
+                    options=[COMMUNITY_NONE, *(code.lower() for code in COMMUNITY_CODES)],
                     mode=selector.SelectSelectorMode.DROPDOWN,
                     translation_key=CONF_COMMUNITY,
                 )
