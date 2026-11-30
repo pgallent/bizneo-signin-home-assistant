@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 
 from .const import PauseType, SigninState
@@ -51,6 +51,7 @@ class WorkSession:
     pauses: list[Pause] = field(default_factory=list)
     payload: dict[str, Any] | None = None
     last_error: str | None = None
+    automatic: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize the session."""
@@ -66,6 +67,7 @@ class WorkSession:
             "pauses": [pause.to_dict() for pause in self.pauses],
             "payload": self.payload,
             "last_error": self.last_error,
+            "automatic": self.automatic,
         }
 
     @classmethod
@@ -83,6 +85,44 @@ class WorkSession:
             pauses=[Pause.from_dict(item) for item in value.get("pauses", [])],
             payload=value.get("payload"),
             last_error=value.get("last_error"),
+            automatic=bool(value.get("automatic", False)),
+        )
+
+
+@dataclass(slots=True, frozen=True)
+class Absence:
+    """An absence as returned by Bizneo, reduced to the fields the integration uses."""
+
+    kind_id: int
+    start: date
+    end: date | None
+    open: bool
+    request_type: str
+    state: str
+
+    @property
+    def is_complete_day(self) -> bool:
+        """Return whether the absence covers whole days rather than some hours."""
+        return self.request_type != "by_hours"
+
+    def covers(self, day: date) -> bool:
+        """Return whether the absence includes the given date."""
+        if day < self.start:
+            return False
+        return self.open or self.end is None or day <= self.end
+
+    @classmethod
+    def from_api(cls, value: dict[str, Any]) -> Absence:
+        """Build an absence from a Bizneo ``absences[]`` item."""
+        start = date.fromisoformat(str(value["start_at"])[:10])
+        raw_end = value.get("end_at")
+        return cls(
+            kind_id=int(value["kind_id"]),
+            start=start,
+            end=date.fromisoformat(str(raw_end)[:10]) if raw_end else None,
+            open=bool(value.get("open", False)),
+            request_type=str(value.get("request_type") or "complete_day"),
+            state=str(value.get("state") or ""),
         )
 
 

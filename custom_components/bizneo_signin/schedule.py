@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import random
-from collections.abc import Mapping
-from datetime import date, datetime, time, timedelta
+from collections.abc import Iterable, Mapping
+from datetime import date, datetime, time, timedelta, tzinfo
 from typing import Any
 
 import holidays
@@ -12,6 +12,9 @@ import holidays
 from .const import (
     COMMUNITY_CODES,
     COMMUNITY_NONE,
+    CONF_AUTO_EXIT_MARGIN_MINUTES,
+    CONF_AUTO_MIN_WORK_HOURS,
+    CONF_AUTO_MIN_WORK_HOURS_FRIDAY,
     CONF_COMMUNITY,
     CONF_FRIDAY_EXIT_WINDOW_END,
     CONF_FRIDAY_EXIT_WINDOW_START,
@@ -26,8 +29,9 @@ from .const import (
     CONF_SHORT_PAUSE_WINDOW_START,
     CONF_SHORT_REST_ID,
     PauseType,
+    SigninState,
 )
-from .models import Pause, WorkSession
+from .models import Absence, Pause, WorkSession
 
 
 class ScheduleError(ValueError):
@@ -172,26 +176,35 @@ def create_pause(
     return pause
 
 
+def required_pause_kinds(day: date) -> list[PauseType]:
+    """Return the pauses a workday needs: Fridays only the long one."""
+    return [PauseType.LONG] if day.weekday() == 4 else [PauseType.SHORT, PauseType.LONG]
+
+
 def complete_missing_pauses(
     session: WorkSession,
     options: Mapping[str, Any],
     rng: random.Random | random.SystemRandom,
+    durations: Mapping[PauseType, int] | None = None,
 ) -> list[Pause]:
-    """Generate any required pauses that were not registered."""
+    """Generate any required pauses that were not registered.
+
+    ``durations`` fixes the length of some pauses; the rest are drawn as usual.
+    """
     if session.entry_at is None or session.exit_at is None:
         raise ScheduleError("La jornada necesita entrada y salida")
-    required = (
-        [PauseType.LONG] if session.entry_at.weekday() == 4 else [PauseType.SHORT, PauseType.LONG]
-    )
     pauses = list(session.pauses)
-    for kind in required:
+    for kind in required_pause_kinds(session.entry_at.date()):
         if any(pause.kind is kind for pause in pauses):
             continue
         start_text, end_text = pause_window(kind, options)
         day = session.entry_at.date()
         window_start = datetime.combine(day, parse_time(start_text), session.entry_at.tzinfo)
         window_end = datetime.combine(day, parse_time(end_text), session.entry_at.tzinfo)
-        duration = choose_duration(kind, options, rng)
+        if durations and kind in durations:
+            duration = durations[kind]
+        else:
+            duration = choose_duration(kind, options, rng)
         step = max(1, int(options.get(CONF_RANDOM_STEP_MINUTES, 1)))
         candidates: list[datetime] = []
         candidate = window_start
@@ -242,6 +255,151 @@ def build_payload(session: WorkSession, options: Mapping[str, Any]) -> dict[str,
         cursor = pause.end
     hours.append({"start_at": _api_time(cursor), "end_at": _api_time(session.exit_at)})
     return {"logged_time": {"date": session.work_date, "logged_hours": hours}}
+
+
+def _step_minutes(options: Mapping[str, Any]) -> int:
+    return max(1, int(options.get(CONF_RANDOM_STEP_MINUTES, 1)))
+
+
+def _at(day: date, value: str, tz: tzinfo | None) -> datetime:
+    return datetime.combine(day, parse_time(value), tz)
+
+
+def _min_work_minutes(day: date, options: Mapping[str, Any]) -> int:
+    key = CONF_AUTO_MIN_WORK_HOURS_FRIDAY if day.weekday() == 4 else CONF_AUTO_MIN_WORK_HOURS
+    hours = float(options[key])
+    if hours < 0:
+        raise ScheduleError("Las horas mínimas no pueden ser negativas")
+    return round(hours * 60)
+
+
+def _max_pause_minutes(kind: PauseType, options: Mapping[str, Any]) -> int:
+    prefix = "short" if kind is PauseType.SHORT else "long"
+    low = int(options[f"{prefix}_pause_min_minutes"])
+    if not options.get(CONF_RANDOMIZE_PAUSE_DURATIONS):
+        return low
+    return max(low, int(options[f"{prefix}_pause_max_minutes"]))
+
+
+def auto_entry_candidates(
+    day: date, options: Mapping[str, Any], tz: tzinfo | None = None
+) -> list[datetime]:
+    """Return entry times that leave room for the minimum work time and every pause.
+
+    The longest possible pauses are assumed, so any candidate still reaches the
+    minimum before the exit window closes whatever durations are drawn later.
+    """
+    kinds = required_pause_kinds(day)
+    reserved = _min_work_minutes(day, options) + sum(
+        _max_pause_minutes(kind, options) for kind in kinds
+    )
+    exit_end = _at(day, exit_window(options, day)[1], tz)
+    pause_ends = [_at(day, pause_window(kind, options)[1], tz) for kind in kinds]
+    step = timedelta(minutes=_step_minutes(options))
+    candidate = _at(day, str(options["entry_window_start"]), tz)
+    window_end = _at(day, str(options["entry_window_end"]), tz)
+    result: list[datetime] = []
+    while candidate <= window_end:
+        if candidate + timedelta(minutes=reserved) <= exit_end and all(
+            candidate < end for end in pause_ends
+        ):
+            result.append(candidate)
+        candidate += step
+    return result
+
+
+def generate_auto_session(
+    day: date,
+    options: Mapping[str, Any],
+    rng: random.Random | random.SystemRandom,
+    tz: tzinfo | None = None,
+) -> WorkSession:
+    """Generate a full workday inside the configured windows.
+
+    The effective work time (exit minus entry minus pauses) reaches the minimum
+    for the weekday, and the exit lands at most the configured margin later
+    (or later only when the exit window opens after that). Pause lengths and the
+    earliest exit are fixed first, and the pauses are placed to end before it, so
+    a late pause can never push the exit past the margin.
+    """
+    candidates = auto_entry_candidates(day, options, tz)
+    exit_start_text, exit_end_text = exit_window(options, day)
+    exit_start, exit_end = _at(day, exit_start_text, tz), _at(day, exit_end_text, tz)
+    min_work = timedelta(minutes=_min_work_minutes(day, options))
+    margin = timedelta(minutes=max(0, int(options.get(CONF_AUTO_EXIT_MARGIN_MINUTES, 0))))
+    step = timedelta(minutes=_step_minutes(options))
+    while candidates:
+        entry = rng.choice(candidates)
+        durations = {
+            kind: choose_duration(kind, options, rng) for kind in required_pause_kinds(day)
+        }
+        paused = timedelta(minutes=sum(durations.values()))
+        earliest = max(exit_start, entry + min_work + paused)
+        if earliest > exit_end:
+            candidates.remove(entry)
+            continue
+        draft = WorkSession(work_date=day.isoformat(), entry_at=entry, exit_at=earliest)
+        try:
+            pauses = complete_missing_pauses(draft, options, rng, durations)
+        except ScheduleError:
+            # The pause windows leave no room between this entry and its exit.
+            candidates.remove(entry)
+            continue
+        latest = min(exit_end, earliest + margin)
+        exits: list[datetime] = []
+        moment = earliest
+        while moment <= latest:
+            exits.append(moment)
+            moment += step
+        return WorkSession(
+            state=SigninState.WORKING,
+            work_date=day.isoformat(),
+            entry_at=entry,
+            exit_at=rng.choice(exits),
+            pauses=pauses,
+            automatic=True,
+        )
+    raise ScheduleError(
+        "Las ventanas configuradas no permiten generar una jornada automática con las horas mínimas"
+    )
+
+
+def parse_kind_ids(value: str | None) -> set[int]:
+    """Parse comma/newline-separated Bizneo absence kind IDs."""
+    result: set[int] = set()
+    for raw in str(value or "").replace("\n", ",").split(","):
+        item = raw.strip()
+        if not item:
+            continue
+        try:
+            kind_id = int(item)
+        except ValueError as err:
+            raise ScheduleError(f"ID de tipo de ausencia no válido: {item!r}") from err
+        if kind_id <= 0:
+            raise ScheduleError(f"ID de tipo de ausencia no válido: {item!r}")
+        result.add(kind_id)
+    return result
+
+
+def blocking_absence(
+    absences: Iterable[Absence], day: date, ignored_kind_ids: set[int] | None = None
+) -> Absence | None:
+    """Return the approved absence covering ``day``, if any.
+
+    Every absence kind blocks except ``ignored_kind_ids`` (kinds where people
+    still work, such as telework). A complete-day absence is preferred over an
+    hourly one so callers can tell "the whole day is off" from "part of it is".
+    """
+    ignored = ignored_kind_ids or set()
+    matches = [
+        absence
+        for absence in absences
+        if absence.state == "approved" and absence.kind_id not in ignored and absence.covers(day)
+    ]
+    for absence in matches:
+        if absence.is_complete_day:
+            return absence
+    return matches[0] if matches else None
 
 
 def _api_time(value: datetime) -> str:

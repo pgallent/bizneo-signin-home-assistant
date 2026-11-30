@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Connect to Bizneo",
-        "description": "Enter the write-only Bizneo API credentials.",
+        "description": "Enter the Bizneo API credentials. The token must be able to log time and read absences and logged time.",
         "data": {
           "bizneo_domain": "Bizneo domain",
           "user_id": "Bizneo user ID",
@@ -45,9 +45,16 @@
           "non_working_dates": "Extra non-working dates or ranges",
           "pauses_as_rest": "Send pauses as Bizneo rests",
           "short_rest_id": "Short pause rest ID",
-          "long_rest_id": "Long pause rest ID"
+          "long_rest_id": "Long pause rest ID",
+          "check_absences": "Skip days with approved absences",
+          "absences_ical_url": "Bizneo absences calendar link (iCal)",
+          "non_blocking_absence_kind_ids": "Absence kind IDs that do not block",
+          "auto_signin": "Automatic workday on days without sign-ins",
+          "auto_min_work_hours": "Automatic workday minimum hours (Mon–Thu)",
+          "auto_min_work_hours_friday": "Automatic workday minimum hours (Friday)",
+          "auto_exit_margin_minutes": "Automatic exit margin in minutes"
         },
-        "data_description": {"community": "Regional holidays are added to the national ones. Choose “None” to apply national holidays only."}
+        "data_description": {"community": "Regional holidays are added to the national ones. Choose “None” to apply national holidays only.", "check_absences": "Before sending, ask Bizneo for approved full-day absences (vacations, leaves…) and skip those days. If Bizneo does not answer, nothing is sent; if the token may not read absences, it keeps signing in and warns.", "absences_ical_url": "The iCal link of «My calendar» in Bizneo. When set, absences are read from it instead of the API (useful when the token may not read absences). Treat it like a password: anyone with it can see your absences. Absence kind IDs do not apply to it.", "non_blocking_absence_kind_ids": "Comma-separated Bizneo absence kind IDs during which people still work, such as telework. Leave empty so every kind blocks.", "auto_signin": "After the exit window closes on a working day with no workday, generate and send one with random times inside the entry, pause and exit windows.", "auto_min_work_hours": "Minimum effective hours (pauses excluded) of the automatic workday, Monday to Thursday.", "auto_min_work_hours_friday": "Minimum effective hours (pauses excluded) of the automatic workday on Fridays.", "auto_exit_margin_minutes": "The automatic exit lands at random between the minimum and this many minutes later."}
       },
       "reauth_confirm": {
         "title": "Reconnect to Bizneo",
@@ -68,7 +75,7 @@
     "error": {
       "invalid_domain": "Use the HTTPS base domain without a path.",
       "invalid_auth": "The token cannot be empty.",
-      "invalid_schedule": "Check windows, durations, rest IDs and non-working dates."
+      "invalid_schedule": "Check windows, durations, rest IDs and non-working dates.", "auto_signin_unfeasible": "The entry and exit windows cannot fit the minimum hours of the automatic workday plus its pauses.", "invalid_kind_ids": "Absence kind IDs must be positive whole numbers separated by commas.", "invalid_ical_url": "The calendar link must be an https:// or webcal:// address."
     },
     "abort": {
       "already_configured": "This Bizneo user is already configured.",
@@ -105,12 +112,19 @@
           "non_working_dates": "Extra non-working dates or ranges",
           "pauses_as_rest": "Send pauses as Bizneo rests",
           "short_rest_id": "Short pause rest ID",
-          "long_rest_id": "Long pause rest ID"
+          "long_rest_id": "Long pause rest ID",
+          "check_absences": "Skip days with approved absences",
+          "absences_ical_url": "Bizneo absences calendar link (iCal)",
+          "non_blocking_absence_kind_ids": "Absence kind IDs that do not block",
+          "auto_signin": "Automatic workday on days without sign-ins",
+          "auto_min_work_hours": "Automatic workday minimum hours (Mon–Thu)",
+          "auto_min_work_hours_friday": "Automatic workday minimum hours (Friday)",
+          "auto_exit_margin_minutes": "Automatic exit margin in minutes"
         },
-        "data_description": {"community": "Regional holidays are added to the national ones. Choose “None” to apply national holidays only."}
+        "data_description": {"community": "Regional holidays are added to the national ones. Choose “None” to apply national holidays only.", "check_absences": "Before sending, ask Bizneo for approved full-day absences (vacations, leaves…) and skip those days. If Bizneo does not answer, nothing is sent; if the token may not read absences, it keeps signing in and warns.", "absences_ical_url": "The iCal link of «My calendar» in Bizneo. When set, absences are read from it instead of the API (useful when the token may not read absences). Treat it like a password: anyone with it can see your absences. Absence kind IDs do not apply to it.", "non_blocking_absence_kind_ids": "Comma-separated Bizneo absence kind IDs during which people still work, such as telework. Leave empty so every kind blocks.", "auto_signin": "After the exit window closes on a working day with no workday, generate and send one with random times inside the entry, pause and exit windows.", "auto_min_work_hours": "Minimum effective hours (pauses excluded) of the automatic workday, Monday to Thursday.", "auto_min_work_hours_friday": "Minimum effective hours (pauses excluded) of the automatic workday on Fridays.", "auto_exit_margin_minutes": "The automatic exit lands at random between the minimum and this many minutes later."}
       }
     },
-    "error": {"invalid_schedule": "Check windows, durations, rest IDs and non-working dates."}
+    "error": {"invalid_schedule": "Check windows, durations, rest IDs and non-working dates.", "auto_signin_unfeasible": "The entry and exit windows cannot fit the minimum hours of the automatic workday plus its pauses.", "invalid_kind_ids": "Absence kind IDs must be positive whole numbers separated by commas.", "invalid_ical_url": "The calendar link must be an https:// or webcal:// address."}
   },
   "selector": {
     "community": {

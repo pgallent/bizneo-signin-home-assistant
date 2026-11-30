@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import random
+from datetime import date
 from typing import Any
 from urllib.parse import urlparse
 
@@ -12,10 +14,17 @@ from homeassistant.const import CONF_TOKEN
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import selector
 
+from .calendar_feed import CalendarFeedError, normalize_ical_url
 from .const import (
     COMMUNITY_CODES,
     COMMUNITY_NONE,
+    CONF_ABSENCES_ICAL_URL,
+    CONF_AUTO_EXIT_MARGIN_MINUTES,
+    CONF_AUTO_MIN_WORK_HOURS,
+    CONF_AUTO_MIN_WORK_HOURS_FRIDAY,
+    CONF_AUTO_SIGNIN,
     CONF_BIZNEO_DOMAIN,
+    CONF_CHECK_ABSENCES,
     CONF_COMMUNITY,
     CONF_ENTRY_DWELL_MINUTES,
     CONF_ENTRY_WINDOW_END,
@@ -30,6 +39,7 @@ from .const import (
     CONF_LONG_PAUSE_WINDOW_END,
     CONF_LONG_PAUSE_WINDOW_START,
     CONF_LONG_REST_ID,
+    CONF_NON_BLOCKING_KIND_IDS,
     CONF_NON_WORKING_DATES,
     CONF_PAUSES_AS_REST,
     CONF_RANDOM_STEP_MINUTES,
@@ -45,7 +55,20 @@ from .const import (
     DEFAULT_OPTIONS,
     DOMAIN,
 )
-from .schedule import ScheduleError, parse_non_working_dates, parse_time
+from .schedule import (
+    ScheduleError,
+    generate_auto_session,
+    parse_kind_ids,
+    parse_non_working_dates,
+    parse_time,
+)
+
+# A Monday and a Friday used to check that the windows allow an automatic workday.
+_REFERENCE_DAYS = (date(2026, 3, 2), date(2026, 3, 6))
+_AUTO_SIGNIN_UNFEASIBLE = "auto_signin_unfeasible"
+_INVALID_KIND_IDS = "invalid_kind_ids"
+# Validation failures with their own message; any other ScheduleError is generic.
+_SPECIFIC_ERRORS = {_AUTO_SIGNIN_UNFEASIBLE, _INVALID_KIND_IDS}
 
 
 def _validate_domain(value: str) -> str:
@@ -160,6 +183,25 @@ def _options_schema(defaults: dict[str, Any]) -> vol.Schema:
             vol.Optional(CONF_LONG_REST_ID, default=values[CONF_LONG_REST_ID]): vol.All(
                 vol.Coerce(int), vol.Range(min=0)
             ),
+            vol.Required(CONF_CHECK_ABSENCES, default=values[CONF_CHECK_ABSENCES]): cv.boolean,
+            vol.Optional(
+                CONF_ABSENCES_ICAL_URL, default=values[CONF_ABSENCES_ICAL_URL]
+            ): selector.TextSelector(
+                selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD)
+            ),
+            vol.Optional(
+                CONF_NON_BLOCKING_KIND_IDS, default=values[CONF_NON_BLOCKING_KIND_IDS]
+            ): cv.string,
+            vol.Required(CONF_AUTO_SIGNIN, default=values[CONF_AUTO_SIGNIN]): cv.boolean,
+            vol.Required(
+                CONF_AUTO_MIN_WORK_HOURS, default=values[CONF_AUTO_MIN_WORK_HOURS]
+            ): vol.All(vol.Coerce(float), vol.Range(min=0, max=12)),
+            vol.Required(
+                CONF_AUTO_MIN_WORK_HOURS_FRIDAY, default=values[CONF_AUTO_MIN_WORK_HOURS_FRIDAY]
+            ): vol.All(vol.Coerce(float), vol.Range(min=0, max=12)),
+            vol.Required(
+                CONF_AUTO_EXIT_MARGIN_MINUTES, default=values[CONF_AUTO_EXIT_MARGIN_MINUTES]
+            ): vol.All(vol.Coerce(int), vol.Range(min=0, max=180)),
         }
     )
     return vol.Schema(schema)
@@ -181,10 +223,35 @@ def _validate_options(values: dict[str, Any]) -> None:
     if values[CONF_LONG_PAUSE_MAX_MINUTES] < values[CONF_LONG_PAUSE_MIN_MINUTES]:
         raise ScheduleError("invalid_pause_range")
     parse_non_working_dates(values.get(CONF_NON_WORKING_DATES, ""))
+    try:
+        parse_kind_ids(values.get(CONF_NON_BLOCKING_KIND_IDS, ""))
+    except ScheduleError as err:
+        raise ScheduleError(_INVALID_KIND_IDS) from err
     if values[CONF_PAUSES_AS_REST] and (
         values.get(CONF_SHORT_REST_ID, 0) <= 0 or values.get(CONF_LONG_REST_ID, 0) <= 0
     ):
         raise ScheduleError("missing_rest_ids")
+    if values.get(CONF_AUTO_SIGNIN):
+        for day in _REFERENCE_DAYS:
+            try:
+                generate_auto_session(day, {**DEFAULT_OPTIONS, **values}, random.Random(0))
+            except ScheduleError as err:
+                raise ScheduleError(_AUTO_SIGNIN_UNFEASIBLE) from err
+
+
+def _options_error(values: dict[str, Any]) -> str | None:
+    """Validate the options; also stores the calendar link in its normalized form."""
+    try:
+        values[CONF_ABSENCES_ICAL_URL] = normalize_ical_url(values.get(CONF_ABSENCES_ICAL_URL))
+    except CalendarFeedError:
+        return "invalid_ical_url"
+    try:
+        _validate_options(values)
+    except ScheduleError as err:
+        return str(err) if str(err) in _SPECIFIC_ERRORS else "invalid_schedule"
+    except ValueError:
+        return "invalid_schedule"
+    return None
 
 
 class BizneoSigninConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -222,10 +289,8 @@ class BizneoSigninConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_schedule(self, user_input=None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
-            try:
-                _validate_options(user_input)
-            except (ScheduleError, ValueError):
-                errors["base"] = "invalid_schedule"
+            if error := _options_error(user_input):
+                errors["base"] = error
             if not errors:
                 data = {
                     key: self._data[key]
@@ -313,10 +378,8 @@ class BizneoSigninOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
-            try:
-                _validate_options(user_input)
-            except (ScheduleError, ValueError):
-                errors["base"] = "invalid_schedule"
+            if error := _options_error(user_input):
+                errors["base"] = error
             if not errors:
                 return self.async_create_entry(data=user_input)
         return self.async_show_form(

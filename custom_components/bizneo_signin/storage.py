@@ -24,6 +24,8 @@ class SigninStorage:
         )
         self.session = WorkSession()
         self.sent_dates: dict[str, dict[str, Any]] = {}
+        # Dates closed without submitting (approved absence or time already in Bizneo).
+        self.skipped_dates: dict[str, dict[str, Any]] = {}
         self.last_workday: dict[str, Any] | None = None
 
     async def async_load(self) -> None:
@@ -31,6 +33,7 @@ class SigninStorage:
         data = await self._store.async_load() or {}
         self.session = WorkSession.from_dict(data.get("session"))
         self.sent_dates = dict(data.get("sent_dates", {}))
+        self.skipped_dates = dict(data.get("skipped_dates", {}))
         self.last_workday = data.get("last_workday")
 
     async def async_save(self) -> None:
@@ -39,6 +42,7 @@ class SigninStorage:
             {
                 "session": self.session.to_dict(),
                 "sent_dates": self.sent_dates,
+                "skipped_dates": self.skipped_dates,
                 "last_workday": self.last_workday,
             }
         )

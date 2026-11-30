@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
 from .const import DOMAIN
@@ -20,6 +20,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     from homeassistant.util import dt as dt_util
 
     from .const import (
+        SERVICE_AUTO_SIGNIN,
         SERVICE_DISCARD,
         SERVICE_MANUAL_FINISH,
         SERVICE_MANUAL_START,
@@ -55,6 +56,14 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
             parsed = parsed.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE)
         return dt_util.as_local(parsed)
 
+    def parse_day(value: str | None) -> date:
+        if not value:
+            return dt_util.now().date()
+        try:
+            return date.fromisoformat(value.strip())
+        except ValueError as err:
+            raise HomeAssistantError("La fecha debe tener el formato AAAA-MM-DD") from err
+
     async def handle(call: ServiceCall) -> None:
         manager = manager_for(call)
         try:
@@ -70,6 +79,8 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
                 await manager.async_retry()
             elif call.service == SERVICE_RESOLVE_UNCERTAIN:
                 await manager.async_resolve_uncertain(call.data["resultado"] == "creado")
+            elif call.service == SERVICE_AUTO_SIGNIN:
+                await manager.async_run_auto_signin(parse_day(call.data.get("fecha")), manual=True)
         except ScheduleError as err:
             raise HomeAssistantError(str(err)) from err
 
@@ -85,6 +96,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
         SERVICE_RESOLVE_UNCERTAIN: vol.Schema(
             {**common, vol.Required("resultado"): vol.In(["creado", "no_creado"])}
         ),
+        SERVICE_AUTO_SIGNIN: vol.Schema({**common, vol.Optional("fecha"): str}),
     }
     for service, schema in schemas.items():
         hass.services.async_register(DOMAIN, service, handle, schema=schema)

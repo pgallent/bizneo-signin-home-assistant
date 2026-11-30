@@ -9,5 +9,5 @@
   "iot_class": "cloud_push",
   "issue_tracker": "https://github.com/pgallent/bizneo-signin-home-assistant/issues",
   "requirements": ["holidays==0.107"],
-  "version": "0.1.0"
+  "version": "0.2.0"
 }
