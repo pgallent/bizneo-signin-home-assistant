@@ -281,7 +281,7 @@ class AutoSigninTests(unittest.TestCase):
         for seed in range(200):
             for day, minimum, exit_window in (
                 (MONDAY, timedelta(hours=8), ("15:30", "19:00")),
-                (FRIDAY, timedelta(hours=6), ("13:30", "17:00")),
+                (FRIDAY, timedelta(hours=6, minutes=30), ("13:30", "17:00")),
             ):
                 session = generate_auto_session(day, options, random.Random(seed), TZ)
                 with self.subTest(seed=seed, day=day):
