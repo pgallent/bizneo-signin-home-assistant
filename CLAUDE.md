@@ -45,7 +45,7 @@ CI ([.github/workflows/validate.yml](.github/workflows/validate.yml)) runs the H
 - The token and user ID must never appear in states, attributes, events, diagnostics (`async_redact_data`) or logs.
 - Config-flow schemas must use only validators HA can serialize (`cv.string`, selectors). Custom validator functions cause a 500 error in the frontend, so validate inside the step instead. Selects use `SelectSelector` with `translation_key`, never `vol.In` with an empty-string option.
 - Translations: a change to `strings.json` must also be made in `translations/es.json` and `translations/en.json`.
-- Releases use SemVer tags `vX.Y.Z`, and `manifest.json` `version` must match without the `v`. The `holidays` version is pinned in both `manifest.json` and `requirements_test.txt`.
+- Releases use SemVer tags `vX.Y.Z`, and `manifest.json` `version` must match without the `v`. `manifest.json` requires `holidays>=` the version Home Assistant ships (hassfest rejects an exact pin of a core dependency); `requirements_test.txt` pins that same version exactly.
 
 ## Git
 
