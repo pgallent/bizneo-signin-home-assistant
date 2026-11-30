@@ -49,6 +49,7 @@ class SigninStatusSensor(SigninEntity, SensorEntity):
             ),
             "pausas": [pause.to_dict() for pause in session.pauses],
             "ultimo_error": session.last_error,
+            "automatica": session.automatic,
         }
 
 

@@ -4,18 +4,24 @@ from __future__ import annotations
 
 import random
 import unittest
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from custom_components.bizneo_signin.const import DEFAULT_OPTIONS, PauseType
-from custom_components.bizneo_signin.models import WorkSession
+from custom_components.bizneo_signin.const import DEFAULT_OPTIONS, PauseType, SigninState
+from custom_components.bizneo_signin.models import Absence, WorkSession
 from custom_components.bizneo_signin.schedule import (
     ScheduleError,
+    auto_entry_candidates,
+    blocking_absence,
     build_payload,
     complete_missing_pauses,
     create_pause,
+    generate_auto_session,
+    in_time_window,
     is_working_day,
+    parse_kind_ids,
     parse_non_working_dates,
+    pause_window,
 )
 
 TZ = ZoneInfo("Europe/Madrid")
@@ -168,6 +174,9 @@ class ScheduleTests(unittest.TestCase):
         self.options["community"] = "CT"
         self.assertFalse(is_working_day(new_year, self.options))
         self.assertFalse(is_working_day(diada, self.options))
+        # The options form stores lowercase codes; older entries stored uppercase.
+        self.options["community"] = "ct"
+        self.assertFalse(is_working_day(diada, self.options))
 
     def test_unknown_community_is_rejected(self):
         self.options["community"] = "XX"
@@ -186,6 +195,156 @@ class ScheduleTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ScheduleError, "mismo día"):
             build_payload(session, self.options)
+
+
+MONDAY = date(2026, 3, 2)
+FRIDAY = date(2026, 3, 6)
+
+
+def worked(session: WorkSession) -> timedelta:
+    paused = sum((pause.end - pause.start for pause in session.pauses), timedelta())
+    return session.exit_at - session.entry_at - paused
+
+
+class AutoSigninTests(unittest.TestCase):
+    def setUp(self) -> None:
+        # Tight windows: with 8h + 15 + 30 min of pauses only 07:50-07:55 can reach 16:40.
+        self.options = dict(DEFAULT_OPTIONS)
+        self.options.update(
+            {
+                "entry_window_start": "07:50",
+                "entry_window_end": "08:10",
+                "exit_window_start": "16:20",
+                "exit_window_end": "16:40",
+            }
+        )
+
+    def test_entry_candidates_leave_room_for_minimum_and_pauses(self):
+        candidates = auto_entry_candidates(MONDAY, self.options)
+        self.assertEqual(
+            [moment.strftime("%H:%M") for moment in candidates],
+            ["07:50", "07:51", "07:52", "07:53", "07:54", "07:55"],
+        )
+
+    def test_first_and_last_choices_reach_eight_effective_hours(self):
+        for rng, entry in ((FirstChoice(), "07:50"), (LastChoice(), "07:55")):
+            session = generate_auto_session(MONDAY, self.options, rng, TZ)
+            self.assertEqual(session.state, SigninState.WORKING)
+            self.assertTrue(session.automatic)
+            self.assertEqual(session.work_date, "2026-03-02")
+            self.assertEqual(session.entry_at.strftime("%H:%M"), entry)
+            self.assertEqual(session.entry_at.tzinfo, TZ)
+            self.assertEqual(
+                [pause.kind for pause in session.pauses], [PauseType.SHORT, PauseType.LONG]
+            )
+            self.assertTrue(all(pause.generated for pause in session.pauses))
+            self.assertEqual(worked(session), timedelta(hours=8))
+            self.assertTrue(in_time_window(session.exit_at, "16:20", "16:40"))
+            build_payload(session, self.options)
+
+    def test_exit_stays_within_margin_of_the_minimum(self):
+        self.options.update({"exit_window_end": "19:00", "auto_exit_margin_minutes": 15})
+        session = generate_auto_session(MONDAY, self.options, LastChoice(), TZ)
+        self.assertEqual(worked(session), timedelta(hours=8, minutes=15))
+
+    def test_friday_uses_its_own_minimum_and_only_the_long_pause(self):
+        options = dict(DEFAULT_OPTIONS)
+        options["auto_min_work_hours_friday"] = 6
+        session = generate_auto_session(FRIDAY, options, FirstChoice(), TZ)
+        self.assertEqual([pause.kind for pause in session.pauses], [PauseType.LONG])
+        # The long pause cannot start before 13:30, so it ends at 14:00 at the earliest
+        # and the exit must come after it: 07:00-07:30 entries cannot reach 6h exactly.
+        self.assertEqual(session.entry_at.strftime("%H:%M"), "07:31")
+        self.assertEqual(session.pauses[0].start.strftime("%H:%M"), "13:30")
+        self.assertEqual(session.exit_at.strftime("%H:%M"), "14:01")
+        self.assertEqual(worked(session), timedelta(hours=6))
+
+    def test_minimum_that_does_not_fit_is_rejected(self):
+        self.options["auto_min_work_hours"] = 9
+        self.assertEqual(auto_entry_candidates(MONDAY, self.options), [])
+        with self.assertRaisesRegex(ScheduleError, "jornada automática"):
+            generate_auto_session(MONDAY, self.options, FirstChoice(), TZ)
+
+    def test_random_sessions_always_respect_windows_and_minimum(self):
+        options = dict(DEFAULT_OPTIONS)
+        options.update(
+            {
+                "randomize_pause_durations": True,
+                "short_pause_min_minutes": 10,
+                "short_pause_max_minutes": 20,
+                "long_pause_min_minutes": 30,
+                "long_pause_max_minutes": 60,
+                "random_step_minutes": 5,
+            }
+        )
+        margin = timedelta(minutes=options["auto_exit_margin_minutes"])
+        for seed in range(200):
+            for day, minimum, exit_window in (
+                (MONDAY, timedelta(hours=8), ("15:30", "19:00")),
+                (FRIDAY, timedelta(hours=6), ("13:30", "17:00")),
+            ):
+                session = generate_auto_session(day, options, random.Random(seed), TZ)
+                with self.subTest(seed=seed, day=day):
+                    self.assertTrue(in_time_window(session.entry_at, "07:00", "10:00"))
+                    self.assertTrue(in_time_window(session.exit_at, *exit_window))
+                    self.assertGreaterEqual(worked(session), minimum)
+                    self.assertLessEqual(worked(session), minimum + margin)
+                    previous_end = session.entry_at
+                    for pause in session.pauses:
+                        self.assertTrue(
+                            in_time_window(pause.start, *pause_window(pause.kind, options))
+                        )
+                        self.assertLess(previous_end, pause.start)
+                        previous_end = pause.end
+                    self.assertLess(previous_end, session.exit_at)
+                    payload = build_payload(session, options)
+                    self.assertEqual(payload["logged_time"]["date"], day.isoformat())
+
+
+def absence(kind_id=1, start="2026-03-02", end="2026-03-06", **extra) -> Absence:
+    return Absence(
+        kind_id=kind_id,
+        start=date.fromisoformat(start),
+        end=date.fromisoformat(end) if end else None,
+        open=extra.get("open", False),
+        request_type=extra.get("request_type", "complete_day"),
+        state=extra.get("state", "approved"),
+    )
+
+
+class BlockingAbsenceTests(unittest.TestCase):
+    def test_any_approved_absence_covering_the_day_blocks(self):
+        found = blocking_absence([absence()], date(2026, 3, 4))
+        self.assertIsNotNone(found)
+        self.assertTrue(found.is_complete_day)
+
+    def test_ignored_kind_pending_state_and_other_days_do_not_block(self):
+        day = date(2026, 3, 4)
+        self.assertIsNone(blocking_absence([absence(kind_id=2)], day, {2}))
+        self.assertIsNotNone(blocking_absence([absence(kind_id=2)], day, {3}))
+        self.assertIsNone(blocking_absence([absence(state="pending")], day))
+        self.assertIsNone(blocking_absence([absence()], date(2026, 3, 9)))
+        self.assertIsNone(blocking_absence([absence()], date(2026, 2, 27)))
+
+    def test_open_absence_blocks_every_day_from_its_start(self):
+        found = blocking_absence([absence(end=None, open=True)], date(2026, 6, 1))
+        self.assertIsNotNone(found)
+
+    def test_complete_day_is_preferred_over_hourly(self):
+        hourly = absence(start="2026-03-04", end="2026-03-04", request_type="by_hours")
+        self.assertFalse(blocking_absence([hourly], date(2026, 3, 4)).is_complete_day)
+        found = blocking_absence([hourly, absence()], date(2026, 3, 4))
+        self.assertTrue(found.is_complete_day)
+
+    def test_kind_ids_are_parsed_from_commas_and_lines(self):
+        self.assertEqual(parse_kind_ids(""), set())
+        self.assertEqual(parse_kind_ids(None), set())
+        self.assertEqual(
+            parse_kind_ids("15627207, 15627200\n15627201,"), {15627207, 15627200, 15627201}
+        )
+        for bad in ("abc", "0", "-3", "1.5"):
+            with self.assertRaisesRegex(ScheduleError, "tipo de ausencia"):
+                parse_kind_ids(bad)
 
 
 if __name__ == "__main__":

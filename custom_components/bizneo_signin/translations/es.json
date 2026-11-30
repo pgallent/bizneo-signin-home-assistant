@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Conectar con Bizneo",
-        "description": "Introduce las credenciales de escritura de la API de Bizneo.",
+        "description": "Introduce las credenciales de la API de Bizneo. El token debe poder registrar fichajes y leer ausencias y fichajes.",
         "data": {"bizneo_domain": "Dominio de Bizneo", "user_id": "ID de usuario de Bizneo", "token": "Token de API"}
       },
       "tracking": {
@@ -26,43 +26,43 @@
           "long_pause_min_minutes": "Duración mínima de pausa larga", "long_pause_max_minutes": "Duración máxima de pausa larga",
           "randomize_pause_durations": "Aleatorizar duración de pausas", "random_step_minutes": "Paso aleatorio en minutos",
           "community": "Comunidad autónoma", "non_working_dates": "Fechas o rangos no laborables adicionales",
-          "pauses_as_rest": "Enviar pausas como descansos Bizneo", "short_rest_id": "ID del descanso corto", "long_rest_id": "ID del descanso largo"
+          "pauses_as_rest": "Enviar pausas como descansos Bizneo", "short_rest_id": "ID del descanso corto", "long_rest_id": "ID del descanso largo", "check_absences": "Omitir días con ausencias aprobadas", "absences_ical_url": "Enlace del calendario de ausencias de Bizneo (iCal)", "non_blocking_absence_kind_ids": "IDs de tipos de ausencia que no bloquean", "auto_signin": "Jornada automática en días sin fichajes", "auto_min_work_hours": "Horas mínimas de la jornada automática (L–J)", "auto_min_work_hours_friday": "Horas mínimas de la jornada automática (viernes)", "auto_exit_margin_minutes": "Margen de la salida automática en minutos"
         },
-        "data_description": {"community": "Los festivos de la comunidad se suman a los nacionales. Elige «Ninguna» para aplicar solo los festivos nacionales."}
+        "data_description": {"community": "Los festivos de la comunidad se suman a los nacionales. Elige «Ninguna» para aplicar solo los festivos nacionales.", "check_absences": "Antes de enviar, consulta en Bizneo las ausencias aprobadas de día completo (vacaciones, bajas…) y omite esos días. Si Bizneo no responde, no se envía nada; si el token no tiene permiso para leer ausencias, sigue fichando y avisa.", "absences_ical_url": "El enlace iCal de «Mi calendario» en Bizneo. Si lo rellenas, las ausencias se leen de ahí en vez de la API (útil si el token no puede leer ausencias). Trátalo como una contraseña: quien lo tenga puede ver tus ausencias. Los IDs de tipo de ausencia no se aplican a este calendario.", "non_blocking_absence_kind_ids": "IDs de tipos de ausencia de Bizneo, separados por comas, en los que sí se trabaja (por ejemplo, teletrabajo). Déjalo vacío para que bloqueen todos.", "auto_signin": "Al cerrar la ventana de salida de un día laborable sin jornada, genera y envía una con horas aleatorias dentro de las ventanas de entrada, pausas y salida.", "auto_min_work_hours": "Horas efectivas mínimas (sin pausas) de la jornada automática de lunes a jueves.", "auto_min_work_hours_friday": "Horas efectivas mínimas (sin pausas) de la jornada automática del viernes.", "auto_exit_margin_minutes": "La salida automática cae al azar entre el mínimo y estos minutos más."}
       },
       "reauth_confirm": {"title": "Volver a conectar con Bizneo", "description": "Introduce un token de API nuevo.", "data": {"token": "Token de API"}},
       "reconfigure": {"title": "Reconfigurar cuenta y seguimiento", "data": {"bizneo_domain": "Dominio de Bizneo", "user_id": "ID de usuario de Bizneo", "token": "Token de API", "tracked_entity": "Persona o rastreador", "work_zone": "Zona de trabajo"}}
     },
-    "error": {"invalid_domain": "Usa el dominio base HTTPS sin ruta.", "invalid_auth": "El token no puede estar vacío.", "invalid_schedule": "Revisa ventanas, duraciones, IDs de descanso y fechas no laborables."},
+    "error": {"invalid_domain": "Usa el dominio base HTTPS sin ruta.", "invalid_auth": "El token no puede estar vacío.", "invalid_schedule": "Revisa ventanas, duraciones, IDs de descanso y fechas no laborables.", "auto_signin_unfeasible": "Las ventanas de entrada y salida no permiten las horas mínimas de la jornada automática más sus pausas.", "invalid_kind_ids": "Los IDs de tipo de ausencia deben ser números enteros positivos separados por comas.", "invalid_ical_url": "El enlace del calendario debe empezar por https:// o webcal://."},
     "abort": {"already_configured": "Este usuario de Bizneo ya está configurado.", "reauth_successful": "La autenticación se ha actualizado.", "reconfigure_successful": "La configuración se ha actualizado.", "wrong_account": "La reconfiguración no puede cambiar a otra cuenta."}
   },
   "options": {
     "step": {"init": {"title": "Opciones de horario", "description": "Los cambios recargan la integración y conservan la sesión activa.", "data": {
-      "entry_window_start": "Inicio de ventana de entrada", "entry_window_end": "Fin de ventana de entrada", "exit_window_start": "Inicio de salida normal", "exit_window_end": "Fin de salida normal", "friday_exit_window_start": "Inicio de salida del viernes", "friday_exit_window_end": "Fin de salida del viernes", "entry_dwell_minutes": "Minutos requeridos dentro", "exit_dwell_minutes": "Minutos requeridos fuera", "short_pause_window_start": "Inicio de pausa corta", "short_pause_window_end": "Fin de pausa corta", "long_pause_window_start": "Inicio de pausa larga", "long_pause_window_end": "Fin de pausa larga", "short_pause_min_minutes": "Duración mínima de pausa corta", "short_pause_max_minutes": "Duración máxima de pausa corta", "long_pause_min_minutes": "Duración mínima de pausa larga", "long_pause_max_minutes": "Duración máxima de pausa larga", "randomize_pause_durations": "Aleatorizar duración de pausas", "random_step_minutes": "Paso aleatorio en minutos", "community": "Comunidad autónoma", "non_working_dates": "Fechas o rangos no laborables adicionales", "pauses_as_rest": "Enviar pausas como descansos Bizneo", "short_rest_id": "ID del descanso corto", "long_rest_id": "ID del descanso largo"
-    }, "data_description": {"community": "Los festivos de la comunidad se suman a los nacionales. Elige «Ninguna» para aplicar solo los festivos nacionales."}}},
-    "error": {"invalid_schedule": "Revisa ventanas, duraciones, IDs de descanso y fechas no laborables."}
+      "entry_window_start": "Inicio de ventana de entrada", "entry_window_end": "Fin de ventana de entrada", "exit_window_start": "Inicio de salida normal", "exit_window_end": "Fin de salida normal", "friday_exit_window_start": "Inicio de salida del viernes", "friday_exit_window_end": "Fin de salida del viernes", "entry_dwell_minutes": "Minutos requeridos dentro", "exit_dwell_minutes": "Minutos requeridos fuera", "short_pause_window_start": "Inicio de pausa corta", "short_pause_window_end": "Fin de pausa corta", "long_pause_window_start": "Inicio de pausa larga", "long_pause_window_end": "Fin de pausa larga", "short_pause_min_minutes": "Duración mínima de pausa corta", "short_pause_max_minutes": "Duración máxima de pausa corta", "long_pause_min_minutes": "Duración mínima de pausa larga", "long_pause_max_minutes": "Duración máxima de pausa larga", "randomize_pause_durations": "Aleatorizar duración de pausas", "random_step_minutes": "Paso aleatorio en minutos", "community": "Comunidad autónoma", "non_working_dates": "Fechas o rangos no laborables adicionales", "pauses_as_rest": "Enviar pausas como descansos Bizneo", "short_rest_id": "ID del descanso corto", "long_rest_id": "ID del descanso largo", "check_absences": "Omitir días con ausencias aprobadas", "absences_ical_url": "Enlace del calendario de ausencias de Bizneo (iCal)", "non_blocking_absence_kind_ids": "IDs de tipos de ausencia que no bloquean", "auto_signin": "Jornada automática en días sin fichajes", "auto_min_work_hours": "Horas mínimas de la jornada automática (L–J)", "auto_min_work_hours_friday": "Horas mínimas de la jornada automática (viernes)", "auto_exit_margin_minutes": "Margen de la salida automática en minutos"
+    }, "data_description": {"community": "Los festivos de la comunidad se suman a los nacionales. Elige «Ninguna» para aplicar solo los festivos nacionales.", "check_absences": "Antes de enviar, consulta en Bizneo las ausencias aprobadas de día completo (vacaciones, bajas…) y omite esos días. Si Bizneo no responde, no se envía nada; si el token no tiene permiso para leer ausencias, sigue fichando y avisa.", "absences_ical_url": "El enlace iCal de «Mi calendario» en Bizneo. Si lo rellenas, las ausencias se leen de ahí en vez de la API (útil si el token no puede leer ausencias). Trátalo como una contraseña: quien lo tenga puede ver tus ausencias. Los IDs de tipo de ausencia no se aplican a este calendario.", "non_blocking_absence_kind_ids": "IDs de tipos de ausencia de Bizneo, separados por comas, en los que sí se trabaja (por ejemplo, teletrabajo). Déjalo vacío para que bloqueen todos.", "auto_signin": "Al cerrar la ventana de salida de un día laborable sin jornada, genera y envía una con horas aleatorias dentro de las ventanas de entrada, pausas y salida.", "auto_min_work_hours": "Horas efectivas mínimas (sin pausas) de la jornada automática de lunes a jueves.", "auto_min_work_hours_friday": "Horas efectivas mínimas (sin pausas) de la jornada automática del viernes.", "auto_exit_margin_minutes": "La salida automática cae al azar entre el mínimo y estos minutos más."}}},
+    "error": {"invalid_schedule": "Revisa ventanas, duraciones, IDs de descanso y fechas no laborables.", "auto_signin_unfeasible": "Las ventanas de entrada y salida no permiten las horas mínimas de la jornada automática más sus pausas.", "invalid_kind_ids": "Los IDs de tipo de ausencia deben ser números enteros positivos separados por comas.", "invalid_ical_url": "El enlace del calendario debe empezar por https:// o webcal://."}
   },
   "selector": {"community": {"options": {
     "none": "Ninguna (solo festivos nacionales)",
-    "AN": "Andalucía",
-    "AR": "Aragón",
-    "AS": "Asturias",
-    "CN": "Canarias",
-    "CB": "Cantabria",
-    "CM": "Castilla-La Mancha",
-    "CL": "Castilla y León",
-    "CT": "Cataluña",
-    "CE": "Ceuta",
-    "VC": "Comunidad Valenciana",
-    "EX": "Extremadura",
-    "GA": "Galicia",
-    "IB": "Islas Baleares",
-    "RI": "La Rioja",
-    "MD": "Madrid",
-    "ML": "Melilla",
-    "MC": "Murcia",
-    "NC": "Navarra",
-    "PV": "País Vasco"
+    "an": "Andalucía",
+    "ar": "Aragón",
+    "as": "Asturias",
+    "cn": "Canarias",
+    "cb": "Cantabria",
+    "cm": "Castilla-La Mancha",
+    "cl": "Castilla y León",
+    "ct": "Cataluña",
+    "ce": "Ceuta",
+    "vc": "Comunidad Valenciana",
+    "ex": "Extremadura",
+    "ga": "Galicia",
+    "ib": "Islas Baleares",
+    "ri": "La Rioja",
+    "md": "Madrid",
+    "ml": "Melilla",
+    "mc": "Murcia",
+    "nc": "Navarra",
+    "pv": "País Vasco"
   }}},
   "entity": {"binary_sensor": {"jornada_activa": {"name": "Jornada activa"}}, "sensor": {"jornada_estado": {"name": "Estado de jornada"}, "ultima_jornada": {"name": "Última jornada"}}}
 }

@@ -89,3 +89,21 @@ resolver_envio_dudoso:
             - label: La jornada no fue creada
               value: no_creado
 
+generar_jornada_automatica:
+  name: Generar jornada automática
+  description: >-
+    Genera y envía una jornada completa con horas aleatorias dentro de las ventanas
+    configuradas para un día laborable sin fichajes. Antes consulta en Bizneo las
+    ausencias aprobadas y los fichajes existentes. Si se omite la fecha, usa hoy
+    (solo cuando ya terminó la ventana de salida).
+  fields:
+    config_entry_id:
+      name: Configuración
+      selector:
+        config_entry:
+          integration: bizneo_signin
+    fecha:
+      name: Fecha
+      example: "2026-03-02"
+      selector:
+        date:

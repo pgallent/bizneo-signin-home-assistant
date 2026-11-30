@@ -7,6 +7,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from .const import (
+    CONF_ABSENCES_ICAL_URL,
     CONF_BIZNEO_DOMAIN,
     CONF_LONG_REST_ID,
     CONF_NON_WORKING_DATES,
@@ -26,6 +27,7 @@ TO_REDACT_CONFIG = {
     CONF_WORK_ZONE,
 }
 TO_REDACT_OPTIONS = {
+    CONF_ABSENCES_ICAL_URL,
     CONF_NON_WORKING_DATES,
     CONF_SHORT_REST_ID,
     CONF_LONG_REST_ID,
@@ -41,5 +43,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
         "state": manager.session.state.value,
         "pause_types": [pause.kind.value for pause in manager.session.pauses],
         "sent_date_count": len(manager.storage.sent_dates),
+        "skipped_date_count": len(manager.storage.skipped_dates),
+        "automatic": manager.session.automatic,
         "has_pending_payload": manager.session.payload is not None,
     }
