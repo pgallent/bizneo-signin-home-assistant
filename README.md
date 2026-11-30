@@ -79,7 +79,7 @@ fuera + 2 minutos) y ese día no ha habido jornada, la integración:
    jornada detectada.
 
 El tiempo efectivo (salida − entrada − pausas) es como mínimo **8 h de lunes a jueves**
-y **6 h los viernes**, ambos configurables. La salida cae al azar entre ese mínimo y un
+y **6 h 30 min los viernes**, ambos configurables. La salida cae al azar entre ese mínimo y un
 margen configurable (15 minutos por defecto). Si las ventanas no permiten el mínimo, las
 opciones muestran un error al guardarlas.
 
